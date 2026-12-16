@@ -1,0 +1,137 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oap-control-plane
+  namespace: omni-agents
+  labels:
+    app: oap-control-plane
+    component: control-plane
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: oap-control-plane
+  template:
+    metadata:
+      labels:
+        app: oap-control-plane
+        component: control-plane
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-control-plane
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: control-plane
+        image: cvsz/oap-control-plane:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: OAP_CONTROL_PLANE_PORT
+          value: "8080"
+        - name: OAP_CONTROL_PLANE_HOST
+          value: "0.0.0.0"
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: POLICY_ENGINE_URL
+          value: "http://oap-policy-engine:8080"
+        - name: REDIS_URL
+          value: "redis://oap-redis:6379"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oap-control-plane
+  namespace: omni-agents
+  labels:
+    app: oap-control-plane
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: metrics
+  selector:
+    app: oap-control-plane
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oap-control-plane
+  namespace: omni-agents
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oap-control-plane
+  namespace: omni-agents
+rules:
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps", "secrets"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["apps"]
+  resources: ["deployments", "replicasets"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oap-control-plane
+  namespace: omni-agents
+subjects:
+- kind: ServiceAccount
+  name: oap-control-plane
+  namespace: omni-agents
+roleRef:
+  kind: Role
+  name: oap-control-plane
+  apiGroup: rbac.authorization.k8s.io

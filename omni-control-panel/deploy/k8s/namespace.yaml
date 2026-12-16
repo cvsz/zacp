@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omni-agents
+  labels:
+    name: omni-agents
+    environment: production
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: omni-agents-monitoring
+  labels:
+    name: omni-agents-monitoring
+    environment: production

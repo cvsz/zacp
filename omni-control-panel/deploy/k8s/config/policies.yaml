@@ -1,0 +1,317 @@
+# Omni Agents Control Panel - Policy Configuration
+# This file is mounted as a ConfigMap and loaded by the Policy Engine
+
+# ========================================================================
+# Global Policies
+# ========================================================================
+global:
+  # Default token budget per request (can be overridden per agent)
+  defaultTokenBudget: 100000
+
+  # Maximum concurrent tasks across all agents
+  maxConcurrentTasks: 50
+
+  # Request timeout in milliseconds
+  requestTimeoutMs: 300000
+
+  # Retry policy for failed tasks
+  retryPolicy:
+    maxAttempts: 3
+    backoffMs: 1000
+    maxBackoffMs: 30000
+    retryableErrors:
+      - "timeout"
+      - "network"
+      - "503"
+      - "502"
+      - "504"
+      - "rate limit"
+      - "429"
+
+  # Rate limiting (token bucket algorithm)
+  rateLimits:
+    requestsPerMinute: 100
+    tokensPerMinute: 100000
+    burstAllowance: 200
+
+# ========================================================================
+# Agent-Specific Policies
+# ========================================================================
+agents:
+  # OpenCode - Local agent, no API costs
+  opencode:
+    enabled: true
+    maxTokensPerRequest: 32000
+    model: ""
+    capabilities:
+      - code-generation
+      - code-review
+      - debugging
+      - testing
+      - refactoring
+      - documentation
+      - architecture-review
+      - skill-management
+    costPer1kTokens: 0
+
+  # NVIDIA Nemotron - High-performance inference
+  nvidia:
+    enabled: true
+    model: nemotron-3-ultra-550b-a55b
+    maxTokensPerRequest: 128000
+    capabilities:
+      - high-throughput-inference
+      - batch-processing
+      - reasoning
+      - code-generation
+      - structured-output
+    costPer1kTokens: 0.0008
+
+  # Claude/Anthropic - Extended thinking and tool use
+  claude:
+    enabled: true
+    model: claude-3-5-sonnet-20241022
+    maxTokensPerRequest: 200000
+    capabilities:
+      - extended-thinking
+      - tool-use
+      - computer-use
+      - vision-analysis
+      - long-context
+      - code-generation
+      - code-review
+    costPer1kTokens: 0.003
+
+  # AGY - Workflow orchestration
+  agy:
+    enabled: true
+    maxTokensPerRequest: 32000
+    capabilities:
+      - workflow-orchestration
+      - multi-agent-coordination
+      - conditional-logic
+      - parallel-execution
+      - human-in-the-loop
+      - workflow-templates
+    costPer1kTokens: 0.001
+
+  # Gemini/Google - Multimodal and long context
+  gemini:
+    enabled: true
+    model: gemini-1.5-pro
+    maxTokensPerRequest: 1000000
+    capabilities:
+      - multimodal
+      - long-context
+      - video-understanding
+      - audio-processing
+      - code-generation
+      - structured-output
+      - function-calling
+    costPer1kTokens: 0.00125
+
+  # Codex/OpenAI - Code execution and sandbox
+  codex:
+    enabled: true
+    model: gpt-4o
+    maxTokensPerRequest: 128000
+    capabilities:
+      - code-execution
+      - sandbox
+      - file-operations
+      - debugging
+      - reasoning
+      - structured-output
+      - vision-analysis
+    costPer1kTokens: 0.005
+
+# ========================================================================
+# Routing Rules
+# Evaluated in priority order (higher priority first)
+# ========================================================================
+routingRules:
+  # Complex code generation -> NVIDIA (high throughput)
+  - id: code-gen-complex
+    name: Complex Code Generation
+    condition: "task.type === 'code-generation' && task.complexity > 0.7"
+    target: nvidia
+    fallback: claude
+    priority: 100
+    enabled: true
+
+  # Long context reasoning -> Gemini (1M tokens)
+  - id: reasoning-long-context
+    name: Long Context Reasoning
+    condition: "task.type === 'reasoning' && task.context_length > 50000"
+    target: gemini
+    fallback: claude
+    priority: 100
+    enabled: true
+
+  # Code execution -> Codex (sandbox)
+  - id: code-execution
+    name: Code Execution
+    condition: "task.type === 'code-execution'"
+    target: codex
+    fallback: opencode
+    priority: 100
+    enabled: true
+
+  # Workflow orchestration -> AGY
+  - id: orchestration
+    name: Workflow Orchestration
+    condition: "task.type === 'orchestration'"
+    target: agy
+    fallback: opencode
+    priority: 100
+    enabled: true
+
+  # Multimodal tasks -> Gemini
+  - id: multimodal
+    name: Multimodal Tasks
+    condition: "task.type === 'multimodal'"
+    target: gemini
+    fallback: claude
+    priority: 90
+    enabled: true
+
+  # Debugging -> Codex (execution) or OpenCode (analysis)
+  - id: debugging
+    name: Debugging
+    condition: "task.type === 'debugging'"
+    target: codex
+    fallback: opencode
+    priority: 90
+    enabled: true
+
+  # Batch processing -> NVIDIA
+  - id: batch-processing
+    name: Batch Processing
+    condition: "task.type === 'batch-processing'"
+    target: nvidia
+    fallback: gemini
+    priority: 80
+    enabled: true
+
+  # Video understanding -> Gemini
+  - id: video-understanding
+    name: Video Understanding
+    condition: "task.type === 'video-understanding'"
+    target: gemini
+    fallback: claude
+    priority: 80
+    enabled: true
+
+  # Audio processing -> Gemini
+  - id: audio-processing
+    name: Audio Processing
+    condition: "task.type === 'audio-processing'"
+    target: gemini
+    fallback: claude
+    priority: 80
+    enabled: true
+
+  # Extended thinking -> Claude
+  - id: extended-thinking
+    name: Extended Thinking
+    condition: "task.type === 'extended-thinking'"
+    target: claude
+    fallback: gemini
+    priority: 70
+    enabled: true
+
+  # Computer use -> Claude
+  - id: computer-use
+    name: Computer Use
+    condition: "task.type === 'computer-use'"
+    target: claude
+    fallback: codex
+    priority: 70
+    enabled: true
+
+  # Default fallback for code tasks
+  - id: code-default
+    name: Default Code Tasks
+    condition: "task.type.startsWith('code') || task.type === 'refactoring' || task.type === 'testing'"
+    target: opencode
+    fallback: nvidia
+    priority: 10
+    enabled: true
+
+  # Default fallback for analysis tasks
+  - id: analysis-default
+    name: Default Analysis Tasks
+    condition: "task.type === 'analysis' || task.type === 'reasoning'"
+    target: claude
+    fallback: gemini
+    priority: 10
+    enabled: true
+
+# ========================================================================
+# Cost Controls
+# ========================================================================
+costControls:
+  # Daily budget in USD
+  dailyBudgetUsd: 100.00
+
+  # Per-session budget in USD
+  perSessionBudgetUsd: 10.00
+
+  # Alert when budget utilization reaches this percentage
+  alertThresholdPct: 80
+
+  # Action when hard limit reached: reject_new_tasks | pause_all | throttle
+  hardLimitAction: "reject_new_tasks"
+
+  # Currency for cost tracking
+  currency: "USD"
+
+# ========================================================================
+# Security Policies
+# ========================================================================
+security:
+  # Enable mutual TLS
+  mtlsEnabled: true
+
+  # Enable RBAC
+  rbacEnabled: true
+
+  # Enable audit logging
+  auditEnabled: true
+
+  # Enable data classification
+  dataClassificationEnabled: true
+
+  # Allowed egress domains (supports wildcards)
+  allowedEgressDomains:
+    - "api.nvidia.com"
+    - "api.anthropic.com"
+    - "generativelanguage.googleapis.com"
+    - "api.openai.com"
+    - "*.nvidia.com"
+    - "*.anthropic.com"
+    - "*.googleapis.com"
+    - "*.openai.com"
+    - "github.com"
+    - "raw.githubusercontent.com"
+    - "registry.npmjs.org"
+    - "pypi.org"
+    - "docker.io"
+    - "ghcr.io"
+
+# ========================================================================
+# Example: Custom routing for specific projects
+# ========================================================================
+# projectOverrides:
+#   my-project:
+#     routingRules:
+#     - id: my-project-code
+#       name: My Project Code Generation
+#       condition: "task.metadata.project === 'my-project' && task.type === 'code-generation'"
+#       target: nvidia
+#       fallback: claude
+#       priority: 200
+#       enabled: true
+#     costControls:
+#       dailyBudgetUsd: 50.00
+#       perSessionBudgetUsd: 5.00

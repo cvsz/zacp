@@ -1,0 +1,257 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oap-policy-engine
+  namespace: omni-agents
+  labels:
+    app: oap-policy-engine
+    component: policy-engine
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: oap-policy-engine
+  template:
+    metadata:
+      labels:
+        app: oap-policy-engine
+        component: policy-engine
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-policy-engine
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: policy-engine
+        image: cvsz/oap-policy-engine:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: POLICY_ENGINE_PORT
+          value: "8080"
+        - name: POLICY_CONFIG_PATH
+          value: "/config/policies.yaml"
+        - name: REDIS_URL
+          value: "redis://oap-redis:6379"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: config
+          mountPath: /config
+          readOnly: true
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: config
+        configMap:
+          name: oap-policies
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oap-policy-engine
+  namespace: omni-agents
+  labels:
+    app: oap-policy-engine
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: metrics
+  selector:
+    app: oap-policy-engine
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oap-policy-engine
+  namespace: omni-agents
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: oap-policies
+  namespace: omni-agents
+data:
+  policies.yaml: |
+    # Global policies
+    global:
+      defaultTokenBudget: 100000
+      maxConcurrentTasks: 50
+      requestTimeoutMs: 300000
+      retryPolicy:
+        maxAttempts: 3
+        backoffMs: 1000
+        maxBackoffMs: 30000
+      rateLimits:
+        requestsPerMinute: 100
+        tokensPerMinute: 100000
+        burstAllowance: 200
+
+    # Agent-specific policies
+    agents:
+      opencode:
+        enabled: true
+        maxTokensPerRequest: 32000
+        capabilities: ["code-generation", "code-review", "debugging", "testing"]
+        costPer1kTokens: 0
+
+      nvidia:
+        enabled: true
+        model: nemotron-3-ultra-550b-a55b
+        maxTokensPerRequest: 128000
+        capabilities: ["high-throughput-inference", "batch-processing", "reasoning"]
+        costPer1kTokens: 0.0008
+
+      claude:
+        enabled: true
+        model: claude-3-5-sonnet-20241022
+        maxTokensPerRequest: 200000
+        capabilities: ["extended-thinking", "tool-use", "computer-use", "vision"]
+        costPer1kTokens: 0.003
+
+      agy:
+        enabled: true
+        maxTokensPerRequest: 32000
+        capabilities: ["workflow-orchestration", "multi-agent-coordination"]
+        costPer1kTokens: 0.001
+
+      gemini:
+        enabled: true
+        model: gemini-1.5-pro
+        maxTokensPerRequest: 1000000
+        capabilities: ["multimodal", "long-context", "video-understanding", "audio-processing"]
+        costPer1kTokens: 0.00125
+
+      codex:
+        enabled: true
+        model: gpt-4o
+        maxTokensPerRequest: 128000
+        capabilities: ["code-execution", "sandbox", "file-operations", "debugging"]
+        costPer1kTokens: 0.005
+
+    # Routing rules (evaluated in priority order)
+    routingRules:
+    - id: code-gen-complex
+      name: Complex Code Generation
+      condition: "task.type === 'code-generation' && task.complexity > 0.7"
+      target: nvidia
+      fallback: claude
+      priority: 10
+      enabled: true
+
+    - id: reasoning-long-context
+      name: Long Context Reasoning
+      condition: "task.type === 'reasoning' && task.context_length > 50000"
+      target: gemini
+      fallback: claude
+      priority: 10
+      enabled: true
+
+    - id: code-execution
+      name: Code Execution
+      condition: "task.type === 'code-execution'"
+      target: codex
+      fallback: opencode
+      priority: 10
+      enabled: true
+
+    - id: orchestration
+      name: Workflow Orchestration
+      condition: "task.type === 'orchestration'"
+      target: agy
+      fallback: opencode
+      priority: 10
+      enabled: true
+
+    - id: multimodal
+      name: Multimodal Tasks
+      condition: "task.type === 'multimodal'"
+      target: gemini
+      fallback: claude
+      priority: 9
+      enabled: true
+
+    - id: debugging
+      name: Debugging
+      condition: "task.type === 'debugging'"
+      target: codex
+      fallback: opencode
+      priority: 9
+      enabled: true
+
+    - id: batch-processing
+      name: Batch Processing
+      condition: "task.type === 'batch-processing'"
+      target: nvidia
+      fallback: gemini
+      priority: 8
+      enabled: true
+
+    # Cost controls
+    costControls:
+      dailyBudgetUsd: 100.00
+      perSessionBudgetUsd: 10.00
+      alertThresholdPct: 80
+      hardLimitAction: "reject_new_tasks"
+      currency: "USD"
+
+    # Security policies
+    security:
+      mtlsEnabled: true
+      rbacEnabled: true
+      auditEnabled: true
+      dataClassificationEnabled: true
+      allowedEgressDomains:
+      - "api.nvidia.com"
+      - "api.anthropic.com"
+      - "generativelanguage.googleapis.com"
+      - "api.openai.com"
+      - "*.nvidia.com"
+      - "*.anthropic.com"
+      - "*.googleapis.com"
+      - "*.openai.com"

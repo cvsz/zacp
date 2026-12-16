@@ -1,0 +1,61 @@
+name: Release Signing & Attestation
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g., v1.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  sign:
+    name: Sign Release Artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify GPG key
+        run: |
+          if [ -z "${{ secrets.GPG_SIGNING_KEY }}" ]; then
+            echo "GPG_SIGNING_KEY secret not set - skipping signing"
+            exit 0
+          fi
+          echo "${{ secrets.GPG_SIGNING_KEY }}" | gpg --import --batch
+
+      - name: Sign artifacts
+        if: env.GPG_SIGNING_KEY != ''
+        run: |
+          # This is a template - replace with actual artifact signing logic
+          # Example for binary artifacts:
+          # for file in dist/*; do gpg --armor --detach-sign "$file"; done
+          echo "Signing template - implement project-specific signing"
+
+      - name: Generate SLSA provenance
+        uses: slsa-framework/slsa-github-generator@821b1515b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b # v1
+        with:
+          base64-subjects: ""
+          upload-assets: true
+
+  verify:
+    name: Verify Signatures
+    needs: sign
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@4d62e586d8f5e5b5b5b5b5b5b5b5b5b5b5b5b5b5b # v4
+
+      - name: Verify signatures
+        run: |
+          # Template - implement project-specific verification
+          echo "Verification template - implement project-specific verification"

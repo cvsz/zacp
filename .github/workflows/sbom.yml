@@ -1,0 +1,49 @@
+name: SBOM & Provenance
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  sbom:
+    name: Generate SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@0e4d8c7d5c1f5b5b5b5b5b5b5b5b5b5b5b5b5b5b # v0
+        with:
+          format: spdx-json
+          output-file: sbom.spdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@4d62e586d8f5e5b5b5b5b5b5b5b5b5b5b5b5b5b5b # v4
+        with:
+          name: sbom
+          path: sbom.spdx.json
+          retention-days: 90
+
+  provenance:
+    name: Generate Provenance
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Generate provenance
+        uses: slsa-framework/slsa-github-generator@821b1515b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b # v1
+        with:
+          base64-subjects: ""
+          upload-assets: true

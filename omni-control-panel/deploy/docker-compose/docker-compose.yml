@@ -1,0 +1,389 @@
+version: '3.8'
+
+services:
+  # Core Services
+  control-plane:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.control-plane
+    container_name: oap-control-plane
+    ports:
+      - "8080:8080"
+    environment:
+      - OAP_CONTROL_PLANE_PORT=8080
+      - OAP_CONTROL_PLANE_HOST=0.0.0.0
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - POLICY_ENGINE_URL=http://policy-engine:8080
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - policy-engine
+      - redis
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  a2a-bus:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.a2a-bus
+    container_name: oap-a2a-bus
+    ports:
+      - "50051:50051"
+      - "8081:8080"
+    environment:
+      - A2A_BUS_GRPC_PORT=50051
+      - A2A_BUS_WS_PORT=8080
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=info
+    depends_on:
+      - redis
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  policy-engine:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.policy-engine
+    container_name: oap-policy-engine
+    ports:
+      - "8082:8080"
+    environment:
+      - POLICY_ENGINE_PORT=8080
+      - POLICY_CONFIG_PATH=/config/policies.yaml
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=info
+    volumes:
+      - ./config/policies.yaml:/config/policies.yaml:ro
+    depends_on:
+      - redis
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  session-manager:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.session-manager
+    container_name: oap-session-manager
+    ports:
+      - "8083:8080"
+    environment:
+      - SESSION_MANAGER_PORT=8080
+      - REDIS_URL=redis://redis:6379
+      - LOG_LEVEL=info
+    depends_on:
+      - redis
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Agent Adapters
+  opencode-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.opencode-adapter
+    container_name: oap-opencode-adapter
+    environment:
+      - OPENCODE_API_KEY=${OPENCODE_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  nvidia-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.nvidia-adapter
+    container_name: oap-nvidia-adapter
+    environment:
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  claude-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.claude-adapter
+    container_name: oap-claude-adapter
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  agy-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.agy-adapter
+    container_name: oap-agy-adapter
+    environment:
+      - AGY_API_KEY=${AGY_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  gemini-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.gemini-adapter
+    container_name: oap-gemini-adapter
+    environment:
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  codex-adapter:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.codex-adapter
+    container_name: oap-codex-adapter
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - A2A_BUS_URL=ws://a2a-bus:8080
+      - CONTROL_PLANE_URL=http://control-plane:8080
+      - SANDBOX_URL=http://sandbox:8080
+      - LOG_LEVEL=info
+    depends_on:
+      - a2a-bus
+      - control-plane
+      - sandbox
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+
+  # Code Execution Sandbox
+  sandbox:
+    build:
+      context: ../../..
+      dockerfile: Dockerfile.sandbox
+    container_name: oap-sandbox
+    ports:
+      - "8084:8080"
+    environment:
+      - SANDBOX_PORT=8080
+      - LOG_LEVEL=info
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '1'
+          memory: 1G
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Infrastructure
+  redis:
+    image: redis:7-alpine
+    container_name: oap-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - oap-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Observability
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: oap-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    networks:
+      - oap-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: oap-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources:ro
+      - grafana-data:/var/lib/grafana
+    networks:
+      - oap-network
+    depends_on:
+      - prometheus
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: oap-jaeger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+      - SPAN_STORAGE_TYPE=badger
+    volumes:
+      - jaeger-data:/var/lib/jaeger
+    networks:
+      - oap-network
+
+networks:
+  oap-network:
+    driver: bridge
+
+volumes:
+  redis-data:
+  prometheus-data:
+  grafana-data:
+  jaeger-data:

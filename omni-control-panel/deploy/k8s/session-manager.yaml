@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oap-session-manager
+  namespace: omni-agents
+  labels:
+    app: oap-session-manager
+    component: session-manager
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: oap-session-manager
+  template:
+    metadata:
+      labels:
+        app: oap-session-manager
+        component: session-manager
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-session-manager
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: session-manager
+        image: cvsz/oap-session-manager:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: SESSION_MANAGER_PORT
+          value: "8080"
+        - name: REDIS_URL
+          value: "redis://oap-redis:6379"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oap-session-manager
+  namespace: omni-agents
+  labels:
+    app: oap-session-manager
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: metrics
+  selector:
+    app: oap-session-manager
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oap-session-manager
+  namespace: omni-agents

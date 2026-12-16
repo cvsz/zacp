@@ -1,0 +1,77 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: omni-agents
+
+resources:
+- namespace.yaml
+- control-plane.yaml
+- a2a-bus.yaml
+- policy-engine.yaml
+- session-manager.yaml
+- adapters.yaml
+- infrastructure.yaml
+- monitoring.yaml
+- ingress-hpa.yaml
+
+commonLabels:
+  app.kubernetes.io/name: omni-agents-control-panel
+  app.kubernetes.io/part-of: omni-agents
+  app.kubernetes.io/managed-by: kustomize
+
+commonAnnotations:
+  app.kubernetes.io/version: "1.0.0"
+  app.kubernetes.io/description: "Omni Agents Control Panel - Multi-agent orchestration platform"
+
+images:
+- name: cvsz/oap-control-plane
+  newTag: latest
+- name: cvsz/oap-a2a-bus
+  newTag: latest
+- name: cvsz/oap-policy-engine
+  newTag: latest
+- name: cvsz/oap-session-manager
+  newTag: latest
+- name: cvsz/oap-opencode-adapter
+  newTag: latest
+- name: cvsz/oap-nvidia-adapter
+  newTag: latest
+- name: cvsz/oap-claude-adapter
+  newTag: latest
+- name: cvsz/oap-agy-adapter
+  newTag: latest
+- name: cvsz/oap-gemini-adapter
+  newTag: latest
+- name: cvsz/oap-codex-adapter
+  newTag: latest
+- name: cvsz/oap-sandbox
+  newTag: latest
+
+configMapGenerator:
+- name: oap-policies
+  behavior: merge
+  files:
+  - policies.yaml=config/policies.yaml
+
+secretGenerator:
+- name: oap-secrets
+  behavior: merge
+  literals:
+  - mtls-cert=REPLACE_WITH_MTLS_CERT
+  - mtls-key=REPLACE_WITH_MTLS_KEY
+  - ca-cert=REPLACE_WITH_CA_CERT
+  - jwt-secret=REPLACE_WITH_JWT_SECRET
+- name: oap-agent-secrets
+  behavior: merge
+  literals:
+  - opencode-api-key=REPLACE_WITH_OPENCODE_API_KEY
+  - nvidia-api-key=REPLACE_WITH_NVIDIA_API_KEY
+  - anthropic-api-key=REPLACE_WITH_ANTHROPIC_API_KEY
+  - agy-api-key=REPLACE_WITH_AGY_API_KEY
+  - google-api-key=REPLACE_WITH_GOOGLE_API_KEY
+  - openai-api-key=REPLACE_WITH_OPENAI_API_KEY
+- name: grafana-secret
+  behavior: merge
+  namespace: omni-agents-monitoring
+  literals:
+  - admin-password=REPLACE_WITH_SECURE_PASSWORD

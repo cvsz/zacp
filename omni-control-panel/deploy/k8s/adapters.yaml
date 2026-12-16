@@ -1,0 +1,513 @@
+# OpenCode Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-opencode-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-opencode-adapter
+    component: adapter
+    agent-type: opencode
+spec:
+  selector:
+    matchLabels:
+      app: oap-opencode-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-opencode-adapter
+        component: adapter
+        agent-type: opencode
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-opencode-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: OPENCODE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: opencode-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+        - name: workspace
+          mountPath: /workspace
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+      - name: workspace
+        emptyDir: {}
+---
+# NVIDIA Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-nvidia-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-nvidia-adapter
+    component: adapter
+    agent-type: nvidia
+spec:
+  selector:
+    matchLabels:
+      app: oap-nvidia-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-nvidia-adapter
+        component: adapter
+        agent-type: nvidia
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-nvidia-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: NVIDIA_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: nvidia-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+# Claude Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-claude-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-claude-adapter
+    component: adapter
+    agent-type: claude
+spec:
+  selector:
+    matchLabels:
+      app: oap-claude-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-claude-adapter
+        component: adapter
+        agent-type: claude
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-claude-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: ANTHROPIC_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: anthropic-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+# AGY Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-agy-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-agy-adapter
+    component: adapter
+    agent-type: agy
+spec:
+  selector:
+    matchLabels:
+      app: oap-agy-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-agy-adapter
+        component: adapter
+        agent-type: agy
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-agy-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: AGY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: agy-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+# Gemini Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-gemini-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-gemini-adapter
+    component: adapter
+    agent-type: gemini
+spec:
+  selector:
+    matchLabels:
+      app: oap-gemini-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-gemini-adapter
+        component: adapter
+        agent-type: gemini
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-gemini-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: GOOGLE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: google-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+# Codex Adapter
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: oap-codex-adapter
+  namespace: omni-agents
+  labels:
+    app: oap-codex-adapter
+    component: adapter
+    agent-type: codex
+spec:
+  selector:
+    matchLabels:
+      app: oap-codex-adapter
+  template:
+    metadata:
+      labels:
+        app: oap-codex-adapter
+        component: adapter
+        agent-type: codex
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-adapter
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: adapter
+        image: cvsz/oap-codex-adapter:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: oap-agent-secrets
+              key: openai-api-key
+        - name: A2A_BUS_URL
+          value: "ws://oap-a2a-bus:8080"
+        - name: CONTROL_PLANE_URL
+          value: "http://oap-control-plane:8080"
+        - name: SANDBOX_URL
+          value: "http://oap-sandbox:8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+---
+# Shared ServiceAccount for adapters
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oap-adapter
+  namespace: omni-agents
+---
+# Agent Secrets (template - create with actual values)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oap-agent-secrets
+  namespace: omni-agents
+type: Opaque
+stringData:
+  opencode-api-key: "REPLACE_WITH_OPENCODE_API_KEY"
+  nvidia-api-key: "REPLACE_WITH_NVIDIA_API_KEY"
+  anthropic-api-key: "REPLACE_WITH_ANTHROPIC_API_KEY"
+  agy-api-key: "REPLACE_WITH_AGY_API_KEY"
+  google-api-key: "REPLACE_WITH_GOOGLE_API_KEY"
+  openai-api-key: "REPLACE_WITH_OPENAI_API_KEY"

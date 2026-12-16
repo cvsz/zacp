@@ -1,0 +1,198 @@
+# Redis
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: oap-redis
+  namespace: omni-agents
+  labels:
+    app: oap-redis
+    component: infrastructure
+spec:
+  serviceName: oap-redis
+  replicas: 1
+  selector:
+    matchLabels:
+      app: oap-redis
+  template:
+    metadata:
+      labels:
+        app: oap-redis
+        component: infrastructure
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: redis
+        image: redis:7-alpine
+        ports:
+        - containerPort: 6379
+          name: redis
+        command:
+        - redis-server
+        - --appendonly
+        - "yes"
+        - --maxmemory
+        - "512mb"
+        - --maxmemory-policy
+        - allkeys-lru
+        resources:
+          requests:
+            cpu: "250m"
+            memory: "512Mi"
+          limits:
+            cpu: "1000m"
+            memory: "1Gi"
+        volumeMounts:
+        - name: data
+          mountPath: /data
+        livenessProbe:
+          tcpSocket:
+            port: 6379
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          exec:
+            command:
+            - redis-cli
+            - ping
+          initialDelaySeconds: 10
+          periodSeconds: 5
+      volumes:
+      - name: data
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oap-redis
+  namespace: omni-agents
+  labels:
+    app: oap-redis
+spec:
+  type: ClusterIP
+  ports:
+  - port: 6379
+    targetPort: 6379
+    protocol: TCP
+    name: redis
+  selector:
+    app: oap-redis
+---
+# Sandbox
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: oap-sandbox
+  namespace: omni-agents
+  labels:
+    app: oap-sandbox
+    component: sandbox
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: oap-sandbox
+  template:
+    metadata:
+      labels:
+        app: oap-sandbox
+        component: sandbox
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: oap-sandbox
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: sandbox
+        image: cvsz/oap-sandbox:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: metrics
+        env:
+        - name: SANDBOX_PORT
+          value: "8080"
+        - name: LOG_LEVEL
+          value: "info"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://jaeger.omni-agents-monitoring:4317"
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "2Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        volumeMounts:
+        - name: secrets
+          mountPath: /run/secrets
+          readOnly: true
+        - name: workspace
+          mountPath: /workspace
+      volumes:
+      - name: secrets
+        secret:
+          secretName: oap-secrets
+      - name: workspace
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: oap-sandbox
+  namespace: omni-agents
+  labels:
+    app: oap-sandbox
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8080
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  - port: 9090
+    targetPort: 9090
+    protocol: TCP
+    name: metrics
+  selector:
+    app: oap-sandbox
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oap-sandbox
+  namespace: omni-agents
+---
+# OAP Secrets
+apiVersion: v1
+kind: Secret
+metadata:
+  name: oap-secrets
+  namespace: omni-agents
+type: Opaque
+stringData:
+  mtls-cert: "REPLACE_WITH_MTLS_CERT"
+  mtls-key: "REPLACE_WITH_MTLS_KEY"
+  ca-cert: "REPLACE_WITH_CA_CERT"
+  jwt-secret: "REPLACE_WITH_JWT_SECRET"

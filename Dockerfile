@@ -15,7 +15,7 @@ COPY README.md ABOUT.md /app/
 RUN adduser -D -u 1000 appuser && \
     chown -R appuser:appuser /app
 
-USER appuser
+USER 1000
 
 ENV PYTHONUNBUFFERED=1
 

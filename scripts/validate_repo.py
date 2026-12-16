@@ -70,6 +70,9 @@ def validate_markdown_links() -> list[str]:
     for md in sorted(ROOT.rglob("*.md")):
         if ".git" in md.parts:
             continue
+        # Skip docs-site - it's a separate VitePress site with its own link structure
+        if "docs-site" in md.parts:
+            continue
         text = md.read_text(encoding="utf-8")
         for match in LINK_RE.finditer(text):
             raw = match.group(1).strip()
@@ -158,6 +161,7 @@ def validate_no_secret_content() -> list[str]:
                 for token in (
                     "placeholder",
                     "replace_me",
+                    "replace_with_",
                     "example.com",
                     "<db_user>",
                     "<db_password>",
@@ -175,6 +179,18 @@ def validate_no_secret_content() -> list[str]:
                     "git credential",
                 )
             ):
+                continue
+            # Skip environment variable references (e.g., ${OPENCODE_API_KEY})
+            if "${" in stripped and "}" in stripped and not "${{ secrets." in stripped:
+                # Allow env var patterns like ${VAR_NAME} or ${VAR_NAME:-default}
+                import re
+                if re.search(r'\$\{[A-Z_][A-Z0-9_]*(\:[^}]*)?\}', stripped):
+                    continue
+            # Skip documentation examples with ellipsis placeholders (...)
+            if "=..." in stripped or "= ..." in stripped:
+                continue
+            # Skip kubectl --from-literal examples in documentation
+            if "--from-literal=" in stripped and ("=..." in stripped or "= ..." in stripped):
                 continue
             # Skip YAML keys without values (no = or quoted value)
             if ":" in stripped and not any(ch in stripped for ch in ("=", '"', "'")):
